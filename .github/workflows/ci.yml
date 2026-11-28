@@ -89,21 +89,27 @@ jobs:
           - os: ubuntu-24.04
             rid: linux-x64
             extension: ''
+            artifact_filename: modulefast-linux
           - os: ubuntu-24.04-arm
             rid: linux-arm64
             extension: ''
+            artifact_filename: modulefast-linux-arm64
           - os: windows-2025
             rid: win-x64
             extension: .exe
+            artifact_filename: modulefast.exe
           - os: windows-11-arm
             rid: win-arm64
             extension: .exe
+            artifact_filename: modulefast-arm64.exe
           - os: macos-15-intel
             rid: osx-x64
             extension: ''
+            artifact_filename: modulefast-macos
           - os: macos-15
             rid: osx-arm64
             extension: ''
+            artifact_filename: modulefast-macos-arm64
     runs-on: ${{ matrix.os }}
     steps:
     - name: 🚚 Checkout
@@ -125,11 +131,18 @@ jobs:
           throw "CLI help test failed for $env:RID"
         }
         Write-Output $output
+    - name: 🏷️ Rename CLI for artifact
+      env:
+        RID: ${{ matrix.rid }}
+        ARTIFACT_FILENAME: ${{ matrix.artifact_filename }}
+      run: |
+        $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
+        Move-Item (Join-Path $publishPath "modulefast${{ matrix.extension }}") (Join-Path $publishPath $env:ARTIFACT_FILENAME)
     - name: 📤 Upload CLI
       uses: actions/upload-artifact@v7
       with:
         name: ModuleFast-${{ matrix.rid }}
-        path: Artifacts/publish/Console/release_${{ matrix.rid }}/modulefast${{ matrix.extension }}
+        path: Artifacts/publish/Console/release_${{ matrix.rid }}/${{ matrix.artifact_filename }}
         archive: false
 
   publish:
