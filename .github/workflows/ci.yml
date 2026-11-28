@@ -89,27 +89,27 @@ jobs:
           - os: ubuntu-24.04
             rid: linux-x64
             extension: ''
-            artifact_filename: modulefast-linux
+            artifact_filename: modulefast-linux-x64.exe
           - os: ubuntu-24.04-arm
             rid: linux-arm64
             extension: ''
-            artifact_filename: modulefast-linux-arm64
+            artifact_filename: modulefast-linux-arm64.exe
           - os: windows-2025
             rid: win-x64
             extension: .exe
-            artifact_filename: modulefast.exe
+            artifact_filename: modulefast-win-x64.exe
           - os: windows-11-arm
             rid: win-arm64
             extension: .exe
-            artifact_filename: modulefast-arm64.exe
+            artifact_filename: modulefast-win-arm64.exe
           - os: macos-15-intel
             rid: osx-x64
             extension: ''
-            artifact_filename: modulefast-macos
+            artifact_filename: modulefast-osx-x64
           - os: macos-15
             rid: osx-arm64
             extension: ''
-            artifact_filename: modulefast-macos-arm64
+            artifact_filename: modulefast-osx-arm64
     runs-on: ${{ matrix.os }}
     steps:
     - name: 🚚 Checkout
