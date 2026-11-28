@@ -80,6 +80,8 @@ jobs:
 
   cli:
     name: 🧪 Native AOT CLI (${{ matrix.rid }})
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
