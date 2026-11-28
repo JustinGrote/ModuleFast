@@ -130,6 +130,7 @@ jobs:
       with:
         name: ModuleFast-${{ matrix.rid }}
         path: Artifacts/publish/Console/release_${{ matrix.rid }}/modulefast${{ matrix.extension }}
+        archive: false
 
   publish:
     name: 🚢 Publish to PowerShell Gallery
