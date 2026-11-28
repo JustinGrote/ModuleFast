@@ -149,7 +149,6 @@ jobs:
       with:
         name: ModuleFast-${{ matrix.rid }}-zip
         path: Artifacts/publish/Console/release_${{ matrix.rid }}/${{ matrix.artifact_filename }}
-        archive: false
 
   publish:
     name: 🚢 Publish to PowerShell Gallery
