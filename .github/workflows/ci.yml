@@ -129,7 +129,7 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: ModuleFast-${{ matrix.rid }}
-        path: Artifacts/publish/Console/release_${{ matrix.rid }}
+        path: Artifacts/publish/Console/release_${{ matrix.rid }}/modulefast${{ matrix.extension }}
 
   publish:
     name: 🚢 Publish to PowerShell Gallery
