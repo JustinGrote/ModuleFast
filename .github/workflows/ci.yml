@@ -138,11 +138,18 @@ jobs:
       run: |
         $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
         Move-Item (Join-Path $publishPath "modulefast${{ matrix.extension }}") (Join-Path $publishPath $env:ARTIFACT_FILENAME)
+        Compress-Archive -Path (Join-Path $publishPath $env:ARTIFACT_FILENAME) -DestinationPath (Join-Path $publishPath "$env:ARTIFACT_FILENAME.zip")
     - name: 📤 Upload CLI
       uses: actions/upload-artifact@v7
       with:
         name: ModuleFast-${{ matrix.rid }}
         path: Artifacts/publish/Console/release_${{ matrix.rid }}/${{ matrix.artifact_filename }}
+        archive: false
+    - name: 📤 Upload zipped CLI
+      uses: actions/upload-artifact@v7
+      with:
+        name: ModuleFast-${{ matrix.rid }}-zip
+        path: Artifacts/publish/Console/release_${{ matrix.rid }}/${{ matrix.artifact_filename }}.zip
         archive: false
 
   publish:
