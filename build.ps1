@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 
 #Run in a separate job to avoid keeping the legacy nuget versioning assembly in memory.
 Start-Job {
-  #Use the simple v1 for now for bootstrapping
-  $v0ModuleFastUri = 'https://github.com/JustinGrote/ModuleFast/releases/download/v0.6.1/ModuleFast.ps1'
-  iwr $v0ModuleFastUri | iex
+  #Use the v1 bootstrap, which supports the binary module package format
+  $moduleFastUri = 'https://github.com/JustinGrote/ModuleFast/releases/download/v1.0.0/ModuleFast.ps1'
+  iwr $moduleFastUri | iex
   Install-ModuleFast -NoPSModulePathUpdate
 } | Receive-Job -Wait -AutoRemoveJob
 
