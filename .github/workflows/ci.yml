@@ -119,7 +119,9 @@ jobs:
     - name: 👷 Publish Native AOT CLI
       env:
         RID: ${{ matrix.rid }}
-      run: dotnet publish Source/Console/Console.csproj --configuration Release --runtime $env:RID --self-contained true
+      run: |
+        $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
+        dotnet publish Source/Console/Console.csproj --configuration Release --runtime $env:RID --self-contained true --output $publishPath
     - name: 🧪 Test CLI
       env:
         RID: ${{ matrix.rid }}
