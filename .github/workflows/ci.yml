@@ -127,8 +127,13 @@ jobs:
         $PSNativeCommandUseErrorActionPreference = $false
         $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
         $executable = Join-Path $publishPath "modulefast${{ matrix.extension }}"
-        $output = (& $executable --help) -join "`n"
+        if (-not (Test-Path $executable)) {
+          throw "CLI executable not found: $executable"
+        }
+        $output = (& $executable --help 2>&1) -join "`n"
         if ($LASTEXITCODE -ne 0 -or $output -notmatch 'Usage: modulefast') {
+          Write-Host "CLI help output for ${env:RID}:"
+          Write-Host $output
           throw "CLI help test failed for $env:RID"
         }
         if ($output -notmatch '-erroraction, -ea' -or
