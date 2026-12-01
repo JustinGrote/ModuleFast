@@ -178,13 +178,14 @@ jobs:
         RID: ${{ matrix.rid }}
         ARTIFACT_FILENAME: ${{ matrix.artifact_filename }}
       run: |
-        $executable = Get-ChildItem $PWD/Artifacts -Recurse -File |
+        $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
+        $executable = Get-ChildItem $publishPath -File |
           Where-Object { $_.Name -eq 'modulefast' -or $_.Name -eq 'modulefast.exe' } |
           Select-Object -First 1
         if (-not $executable) {
           throw "CLI executable not found for artifact rename"
         }
-        Move-Item $executable.FullName (Join-Path $executable.DirectoryName $env:ARTIFACT_FILENAME)
+        Move-Item $executable.FullName (Join-Path $publishPath $env:ARTIFACT_FILENAME)
     - name: 📤 Upload CLI
       uses: actions/upload-artifact@v7
       with:
