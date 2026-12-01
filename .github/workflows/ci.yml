@@ -127,11 +127,10 @@ jobs:
         RID: ${{ matrix.rid }}
       run: |
         $PSNativeCommandUseErrorActionPreference = $false
-        $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
         Write-Host "Published CLI files:"
-        Get-ChildItem $publishPath -Recurse -File | ForEach-Object { Write-Host $_.FullName }
-        $executable = Get-ChildItem $publishPath -Recurse -File |
-          Where-Object { $_.BaseName -eq 'modulefast' } |
+        Get-ChildItem $PWD/Artifacts -Recurse -File | ForEach-Object { Write-Host $_.FullName }
+        $executable = Get-ChildItem $PWD/Artifacts -Recurse -File |
+          Where-Object { $_.Name -eq 'modulefast' -or $_.Name -eq 'modulefast.exe' } |
           Select-Object -First 1 -ExpandProperty FullName
         if (-not (Test-Path $executable)) {
           throw "CLI executable not found: $executable"
@@ -178,8 +177,13 @@ jobs:
         RID: ${{ matrix.rid }}
         ARTIFACT_FILENAME: ${{ matrix.artifact_filename }}
       run: |
-        $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
-        Move-Item (Join-Path $publishPath "modulefast${{ matrix.extension }}") (Join-Path $publishPath $env:ARTIFACT_FILENAME)
+        $executable = Get-ChildItem $PWD/Artifacts -Recurse -File |
+          Where-Object { $_.Name -eq 'modulefast' -or $_.Name -eq 'modulefast.exe' } |
+          Select-Object -First 1
+        if (-not $executable) {
+          throw "CLI executable not found for artifact rename"
+        }
+        Move-Item $executable.FullName (Join-Path $executable.DirectoryName $env:ARTIFACT_FILENAME)
     - name: 📤 Upload CLI
       uses: actions/upload-artifact@v7
       with:
