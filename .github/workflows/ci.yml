@@ -128,7 +128,11 @@ jobs:
       run: |
         $PSNativeCommandUseErrorActionPreference = $false
         $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
-        $executable = Join-Path $publishPath "modulefast${{ matrix.extension }}"
+        Write-Host "Published CLI files:"
+        Get-ChildItem $publishPath -Recurse -File | ForEach-Object { Write-Host $_.FullName }
+        $executable = Get-ChildItem $publishPath -Recurse -File |
+          Where-Object { $_.BaseName -eq 'modulefast' } |
+          Select-Object -First 1 -ExpandProperty FullName
         if (-not (Test-Path $executable)) {
           throw "CLI executable not found: $executable"
         }
