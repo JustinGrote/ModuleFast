@@ -124,6 +124,7 @@ jobs:
       env:
         RID: ${{ matrix.rid }}
       run: |
+        $PSNativeCommandUseErrorActionPreference = $false
         $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
         $executable = Join-Path $publishPath "modulefast${{ matrix.extension }}"
         $output = (& $executable --help) -join "`n"
