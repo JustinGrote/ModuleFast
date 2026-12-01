@@ -172,6 +172,7 @@ jobs:
           throw "CLI ErrorAction Stop test failed for $env:RID"
         }
         Write-Output $output
+        exit 0
     - name: 🏷️ Rename CLI for artifact
       env:
         RID: ${{ matrix.rid }}
