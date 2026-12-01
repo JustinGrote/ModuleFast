@@ -79,7 +79,7 @@ jobs:
         .\build.ps1 Pester
 
   cli:
-    name: 🧪 Native AOT CLI (${{ matrix.rid }})
+    name: 👷 Native AOT CLI - ${{ matrix.rid }}
     permissions:
       contents: read
     strategy:
