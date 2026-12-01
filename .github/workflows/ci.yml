@@ -130,6 +130,36 @@ jobs:
         if ($LASTEXITCODE -ne 0 -or $output -notmatch 'Usage: modulefast') {
           throw "CLI help test failed for $env:RID"
         }
+        if ($output -notmatch '-erroraction, -ea' -or
+            $output -notmatch '-verbose, -v, -vb' -or
+            $output -notmatch '-debug, -db') {
+          throw "CLI parameter help test failed for $env:RID"
+        }
+
+        & $executable -ea invalid
+        if ($LASTEXITCODE -eq 0) {
+          throw "CLI accepted an invalid ErrorAction value for $env:RID"
+        }
+
+        $output = (& $executable -spec Az -plan -timeout 10 -verbose -debug 2>&1) -join "`n"
+        if ($output -notmatch 'VERBOSE:.*Az' -or $output -notmatch 'DEBUG:.*Az') {
+          throw "CLI verbose/debug output test failed for $env:RID"
+        }
+
+        $psDependPath = Join-Path $PWD "Test/Mocks/ModuleBuilder-RequiredModules.psd1"
+        $continueOutput = (& $executable -path $psDependPath -plan -ea Continue -source http://127.0.0.1:1 -timeout 1 2>&1) -join "`n"
+        $silentOutput = (& $executable -path $psDependPath -plan -ea SilentlyContinue -source http://127.0.0.1:1 -timeout 1 2>&1) -join "`n"
+        if ($continueOutput -notmatch 'Warning:') {
+          throw "CLI ErrorAction Continue test failed for $env:RID"
+        }
+        if ($silentOutput -match 'Warning:') {
+          throw "CLI ErrorAction SilentlyContinue test failed for $env:RID"
+        }
+
+        & $executable -path $psDependPath -plan -ea Stop -source http://127.0.0.1:1 -timeout 1
+        if ($LASTEXITCODE -eq 0) {
+          throw "CLI ErrorAction Stop test failed for $env:RID"
+        }
         Write-Output $output
     - name: 🏷️ Rename CLI for artifact
       env:
