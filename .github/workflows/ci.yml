@@ -119,25 +119,73 @@ jobs:
     - name: 👷 Publish Native AOT CLI
       env:
         RID: ${{ matrix.rid }}
-      run: dotnet publish Source/Console/Console.csproj --configuration Release --runtime $env:RID --self-contained true
+      run: |
+        $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
+        dotnet publish Source/Console/Console.csproj --configuration Release --runtime $env:RID --self-contained true --output $publishPath
     - name: 🧪 Test CLI
       env:
         RID: ${{ matrix.rid }}
       run: |
-        $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
-        $executable = Join-Path $publishPath "modulefast${{ matrix.extension }}"
-        $output = (& $executable --help) -join "`n"
+        $PSNativeCommandUseErrorActionPreference = $false
+        Write-Host "Published CLI files:"
+        Get-ChildItem $PWD/Artifacts -Recurse -File | ForEach-Object { Write-Host $_.FullName }
+        $executable = Get-ChildItem $PWD/Artifacts -Recurse -File |
+          Where-Object { $_.Name -eq 'modulefast' -or $_.Name -eq 'modulefast.exe' } |
+          Select-Object -First 1 -ExpandProperty FullName
+        if (-not (Test-Path $executable)) {
+          throw "CLI executable not found: $executable"
+        }
+        $output = (& $executable --help 2>&1) -join "`n"
         if ($LASTEXITCODE -ne 0 -or $output -notmatch 'Usage: modulefast') {
+          Write-Host "CLI help output for ${env:RID}:"
+          Write-Host $output
           throw "CLI help test failed for $env:RID"
         }
+        if ($output -notmatch '-erroraction, -ea' -or
+            $output -notmatch '-verbose, -v, -vb' -or
+            $output -notmatch '-debug, -db') {
+          throw "CLI parameter help test failed for $env:RID"
+        }
+
+        & $executable -ea invalid
+        if ($LASTEXITCODE -eq 0) {
+          throw "CLI accepted an invalid ErrorAction value for $env:RID"
+        }
+
+        $output = (& $executable -spec Az -plan -timeout 10 -verbose -debug 2>&1) -join "`n"
+        if ($output -notmatch 'VERBOSE:.*Az' -or $output -notmatch 'DEBUG:.*Az') {
+          throw "CLI verbose/debug output test failed for $env:RID"
+        }
+
+        $psDependPath = Join-Path $PWD "Test/Mocks/ModuleBuilder-RequiredModules.psd1"
+        $continueOutput = (& $executable -path $psDependPath -plan -ea Continue -source http://127.0.0.1:1 -timeout 1 2>&1) -join "`n"
+        $silentOutput = (& $executable -path $psDependPath -plan -ea SilentlyContinue -source http://127.0.0.1:1 -timeout 1 2>&1) -join "`n"
+        if ($continueOutput -notmatch 'Warning:') {
+          throw "CLI ErrorAction Continue test failed for $env:RID"
+        }
+        if ($silentOutput -match 'Warning:') {
+          throw "CLI ErrorAction SilentlyContinue test failed for $env:RID"
+        }
+
+        & $executable -path $psDependPath -plan -ea Stop -source http://127.0.0.1:1 -timeout 1
+        if ($LASTEXITCODE -eq 0) {
+          throw "CLI ErrorAction Stop test failed for $env:RID"
+        }
         Write-Output $output
+        exit 0
     - name: 🏷️ Rename CLI for artifact
       env:
         RID: ${{ matrix.rid }}
         ARTIFACT_FILENAME: ${{ matrix.artifact_filename }}
       run: |
         $publishPath = Join-Path $PWD "Artifacts/publish/Console/release_$env:RID"
-        Move-Item (Join-Path $publishPath "modulefast${{ matrix.extension }}") (Join-Path $publishPath $env:ARTIFACT_FILENAME)
+        $executable = Get-ChildItem $publishPath -File |
+          Where-Object { $_.Name -eq 'modulefast' -or $_.Name -eq 'modulefast.exe' } |
+          Select-Object -First 1
+        if (-not $executable) {
+          throw "CLI executable not found for artifact rename"
+        }
+        Move-Item $executable.FullName (Join-Path $publishPath $env:ARTIFACT_FILENAME)
     - name: 📤 Upload CLI
       uses: actions/upload-artifact@v7
       with:

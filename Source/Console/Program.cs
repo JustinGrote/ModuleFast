@@ -19,6 +19,9 @@ int throttleLimit = Environment.ProcessorCount;
 string ciLockFilePath = "requires.lock.json";
 string? username = null;
 string? password = null;
+bool verbose = false;
+bool debug = false;
+ConsoleErrorAction errorAction = ConsoleErrorAction.Continue;
 
 static bool IsOptionToken(string value) =>
   value.StartsWith('-') && value is not "-";
@@ -81,6 +84,24 @@ for (int i = 0; i < args.Length; i++)
     case "-password" or "--password":
       password = args[++i];
       break;
+    case "-erroraction" or "--erroraction" or "-ea":
+      if (++i >= args.Length)
+      {
+        Console.Error.WriteLine("Error: -erroraction requires a value.");
+        return 1;
+      }
+      if (!TryParseErrorAction(args[i], out errorAction))
+      {
+        Console.Error.WriteLine($"Error: Invalid -erroraction value '{args[i]}'. Valid values: Continue, SilentlyContinue, Ignore, Stop, Inquire.");
+        return 1;
+      }
+      break;
+    case "-verbose" or "--verbose" or "-v" or "-vb":
+      verbose = true;
+      break;
+    case "-debug" or "--debug" or "-db":
+      debug = true;
+      break;
     case "-help" or "--help" or "-h" or "-?":
       PrintUsage();
       return 0;
@@ -108,6 +129,8 @@ NetworkCredential? credential = null;
 if (username != null && password != null)
   credential = new NetworkCredential(username, password);
 
+ConsoleCmdletInteraction interactor = new(errorAction, verbose, debug);
+
 // Create HttpClient
 HttpClient httpClient = ModuleFastClient.Create(credential, timeout);
 
@@ -117,58 +140,65 @@ CancellationToken ct = cts.Token;
 // Collect specs
 var specs = new HashSet<ModuleFastSpec>();
 
-if (specInputs.Count > 0)
+try
 {
-  foreach (string specInput in specInputs)
+  if (specInputs.Count > 0)
   {
-    try
+    foreach (string specInput in specInputs)
     {
-      specs.Add(new ModuleFastSpec(specInput));
-    }
-    catch (Exception ex)
-    {
-      Console.Error.WriteLine($"Error: Invalid -spec value '{specInput}'. {ex.Message}");
-      return 1;
+      try
+      {
+        specs.Add(new ModuleFastSpec(specInput));
+      }
+      catch (Exception ex)
+      {
+        Console.Error.WriteLine($"Error: Invalid -spec value '{specInput}'. {ex.Message}");
+        return 1;
+      }
     }
   }
-}
 
-if (specFilePath != null)
-{
-  if (Directory.Exists(specFilePath))
+  if (specFilePath != null)
   {
-    foreach (string file in SpecFileReader.FindRequiredSpecFiles(specFilePath))
+    if (Directory.Exists(specFilePath))
     {
-      foreach (ModuleFastSpec spec in SpecFileReader.ConvertFromRequiredSpec(file))
+      foreach (string file in SpecFileReader.FindRequiredSpecFiles(specFilePath))
+      {
+        foreach (ModuleFastSpec spec in SpecFileReader.ConvertFromRequiredSpec(file, cmdlet: interactor))
+          specs.Add(spec);
+      }
+    }
+    else
+    {
+      foreach (ModuleFastSpec spec in SpecFileReader.ConvertFromRequiredSpec(specFilePath, cmdlet: interactor))
         specs.Add(spec);
     }
   }
   else
   {
-    foreach (ModuleFastSpec spec in SpecFileReader.ConvertFromRequiredSpec(specFilePath))
-      specs.Add(spec);
-  }
-}
-else
-{
-  // Auto-detect spec files in current directory
-  if (specInputs.Count == 0 && ci && File.Exists(ciLockFilePath))
-  {
-    Console.WriteLine($"Using lockfile: {ciLockFilePath}");
-    foreach (ModuleFastSpec spec in SpecFileReader.ConvertFromRequiredSpec(ciLockFilePath))
-      specs.Add(spec);
-    update = false;
-  }
-  else if (specInputs.Count == 0)
-  {
-    IEnumerable<string> specFiles = SpecFileReader.FindRequiredSpecFiles(Environment.CurrentDirectory);
-    foreach (string file in specFiles)
+    // Auto-detect spec files in current directory
+    if (specInputs.Count == 0 && ci && File.Exists(ciLockFilePath))
     {
-      Console.WriteLine($"Found specfile: {file}");
-      foreach (ModuleFastSpec spec in SpecFileReader.ConvertFromRequiredSpec(file))
+      Console.WriteLine($"Using lockfile: {ciLockFilePath}");
+      foreach (ModuleFastSpec spec in SpecFileReader.ConvertFromRequiredSpec(ciLockFilePath, cmdlet: interactor))
         specs.Add(spec);
+      update = false;
+    }
+    else if (specInputs.Count == 0)
+    {
+      IEnumerable<string> specFiles = SpecFileReader.FindRequiredSpecFiles(Environment.CurrentDirectory);
+      foreach (string file in specFiles)
+      {
+        Console.WriteLine($"Found specfile: {file}");
+        foreach (ModuleFastSpec spec in SpecFileReader.ConvertFromRequiredSpec(file, cmdlet: interactor))
+          specs.Add(spec);
+      }
     }
   }
+}
+catch (Exception ex)
+{
+  return PrintTerminatingError(ex);
 }
 
 if (specs.Count == 0)
@@ -188,7 +218,15 @@ string[] modulePaths = destinationOnly
         ?.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries) ?? [];
 
 var planner = new ModuleFastPlanner(source);
-HashSet<ModuleFastInfo> planSet = await planner.GetPlan(specs, modulePaths, update, prerelease, strictSemVer, destinationOnly, ct);
+HashSet<ModuleFastInfo> planSet;
+try
+{
+  planSet = await planner.GetPlan(specs, modulePaths, update, prerelease, strictSemVer, destinationOnly, ct, interactor);
+}
+catch (Exception ex)
+{
+  return PrintTerminatingError(ex);
+}
 ModuleFastInfo[] installPlan = planSet.ToArray();
 
 if (installPlan.Length == 0)
@@ -208,7 +246,15 @@ if (plan)
 // Install
 Console.WriteLine($"Installing {installPlan.Length} module(s) to {destination}...");
 ModuleFastInstaller installer = new ModuleFastInstaller(source);
-List<ModuleFastInfo> installed = await installer.InstallModules(installPlan, destination, update, ct, maxConcurrency: throttleLimit);
+List<ModuleFastInfo> installed;
+try
+{
+  installed = await installer.InstallModules(installPlan, destination, update, ct, interactor, maxConcurrency: throttleLimit);
+}
+catch (Exception ex)
+{
+  return PrintTerminatingError(ex);
+}
 
 Console.WriteLine($"Installed {installed.Count} module(s).");
 
@@ -248,8 +294,100 @@ static void PrintUsage()
       -lockfilepath <path>      CI lockfile path (default: requires.lock.json)
       -username, -u <user>      Credential username
       -password <pass>          Credential password
+      -erroraction, -ea <action>
+                                Continue, SilentlyContinue, Ignore, Stop, or Inquire
+      -verbose, -v, -vb         Show verbose messages
+      -debug, -db               Show debug messages
       -help, -h                 Show this help
     """);
+}
+
+static int PrintTerminatingError(Exception ex)
+{
+  Console.Error.WriteLine($"Error: {ex.Message}");
+  return 1;
+}
+
+static bool TryParseErrorAction(string value, out ConsoleErrorAction errorAction)
+{
+  switch (value.ToLowerInvariant())
+  {
+    case "continue":
+      errorAction = ConsoleErrorAction.Continue;
+      return true;
+    case "silentlycontinue":
+      errorAction = ConsoleErrorAction.SilentlyContinue;
+      return true;
+    case "ignore":
+      errorAction = ConsoleErrorAction.Ignore;
+      return true;
+    case "stop":
+      errorAction = ConsoleErrorAction.Stop;
+      return true;
+    case "inquire":
+      errorAction = ConsoleErrorAction.Inquire;
+      return true;
+    default:
+      errorAction = default;
+      return false;
+  }
+}
+
+enum ConsoleErrorAction
+{
+  Continue,
+  SilentlyContinue,
+  Ignore,
+  Stop,
+  Inquire
+}
+
+sealed class ConsoleCmdletInteraction(
+  ConsoleErrorAction errorAction,
+  bool verbose,
+  bool debug) : CmdletInteraction
+{
+  public string? HostName => "ConsoleHost";
+
+  public Task<bool> Confirm(string target, string action) => Task.FromResult(true);
+
+  public object? GetVariable(string name) => null;
+
+  public void Debug(string message)
+  {
+    if (debug)
+      Console.WriteLine($"DEBUG: {message}");
+  }
+
+  public void Verbose(string message)
+  {
+    if (verbose)
+      Console.WriteLine($"VERBOSE: {message}");
+  }
+
+  public void Warning(string message)
+  {
+    switch (errorAction)
+    {
+      case ConsoleErrorAction.Continue:
+        Console.Error.WriteLine($"Warning: {message}");
+        break;
+      case ConsoleErrorAction.SilentlyContinue:
+      case ConsoleErrorAction.Ignore:
+        break;
+      case ConsoleErrorAction.Stop:
+        throw new InvalidOperationException(message);
+      case ConsoleErrorAction.Inquire:
+        Console.Error.Write($"Warning: {message} Continue? [Y/N] ");
+        string? response = Console.ReadLine();
+        if (!string.Equals(response?.Trim(), "Y", StringComparison.OrdinalIgnoreCase))
+          throw new InvalidOperationException(message);
+        break;
+    }
+  }
+
+  public void Info(string message, string[]? tags = null) =>
+    Console.WriteLine(message);
 }
 
 [JsonSerializable(typeof(Dictionary<string, string>))]
